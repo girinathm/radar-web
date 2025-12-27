@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Radar Web System</title>
+
+<style>
+*{box-sizing:border-box;font-family:Segoe UI,monospace;font-weight:bold}
+body{margin:0;background:#fff;color:#000}
+
+.page{display:none;min-height:100vh;padding:20px}
+#p1{display:block}
+
+.center{
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  height:100vh;
+}
+
+input,select,button{
+  padding:10px;
+  margin:8px;
+  width:260px;
+  border:2px solid #000;
+  font-size:16px;
+}
+button{background:#000;color:#fff;cursor:pointer}
+input.error{border:2px solid red}
+
+.back{
+  position:absolute;
+  top:15px;
+  left:15px;
+  cursor:pointer;
+}
+
+canvas{
+  display:block;
+  margin:20px auto;
+  background:#000;
+  border:3px solid #00aa44;
+}
+
+.info{text-align:center;margin-bottom:10px}
+
+.menu{
+  position:absolute;
+  top:15px;
+  right:20px;
+  font-size:26px;
+  cursor:pointer;
+}
+.menu-box{
+  display:none;
+  position:absolute;
+  top:50px;
+  right:20px;
+  background:#fff;
+  border:2px solid #000;
+  z-index:1000;
+}
+.menu-box div{
+  padding:10px 14px;
+  cursor:pointer;
+  border-bottom:1px solid #ccc;
+}
+.menu-box div:hover{background:#eee}
+
+table{width:100%;border-collapse:collapse;margin-top:60px}
+th,td{border:2px solid #000;padding:8px;text-align:center}
+th{background:#f0f0f0}
+
+.summary{
+  max-width:600px;
+  margin:80px auto;
+  border:2px solid #000;
+  padding:20px;
+  font-size:18px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- PAGE 1 -->
+<div id="p1" class="page">
+  <div class="center">
+    <h1>WELCOME</h1>
+    <input id="username" placeholder="ENTER NAME">
+    <input id="systemname" placeholder="ENTER SYSTEM NAME">
+    <button onclick="next1()">NEXT</button>
+  </div>
+</div>
+
+<!-- PAGE 2 -->
+<div id="p2" class="page">
+  <div class="back" onclick="go(1)">⬅ BACK</div>
+
+  <div class="center">
+    <h1>CONNECTION</h1>
+
+    <select id="mode" onchange="toggleFixedTime()">
+      <option value="MANUAL">MANUAL</option>
+      <option value="FIXED">FIXED TIME</option>
+    </select>
+
+    <!-- FIXED TIME OPTIONS -->
+    <div id="fixedBox" style="display:none;flex-direction:column;align-items:center">
+      <input id="fh" type="number" min="0" placeholder="HOURS">
+      <input id="fm" type="number" min="0" placeholder="MINUTES">
+      <input id="fs" type="number" min="0" placeholder="SECONDS">
+    </div>
+
+    <button onclick="connect()">SELECT PORT & START</button>
+  </div>
+</div>
+
+<script>
+/* FIXED TIME UI CONTROL */
+function toggleFixedTime(){
+  const box=document.getElementById("fixedBox");
+  box.style.display = (mode.value==="FIXED") ? "flex" : "none";
+}
+</script>
+
+
+<!-- PAGE 3 -->
+<div id="p3" class="page">
+  <div class="back" onclick="go(2)">⬅ BACK</div>
+  <h2 style="text-align:center" id="title"></h2>
+
+  <canvas id="radar" width="720" height="380"></canvas>
+
+  <div class="info">
+    ANGLE: <span id="aVal">0</span>° |
+    DISTANCE: <span id="dVal">0</span> cm
+  </div>
+
+  <div style="text-align:center">
+    <button onclick="go(4)">NEXT</button>
+  </div>
+</div>
+
+<!-- PAGE 4 -->
+<div id="p4" class="page">
+  <div class="back" onclick="go(3)">⬅ BACK</div>
+
+  <div class="menu" onclick="toggleMenu()">⋮</div>
+  <div class="menu-box" id="menuBox">
+    <div onclick="exportCSV()">Export Excel</div>
+    <div onclick="exportPDF()">Export PDF</div>
+    <div onclick="openSimplified()">Simplified Data</div>
+    <div onclick="shareData()">Share</div>
+  </div>
+
+  <h2 style="text-align:center">LIVE DATA</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>NAME</th>
+        <th>ANGLE</th>
+        <th>DISTANCE</th>
+        <th>OBJECT</th>
+        <th>TIME</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+
+<!-- PAGE 5 -->
+<div id="p5" class="page">
+  <div class="back" onclick="go(4)">⬅ BACK</div>
+
+  <div class="menu" onclick="toggleMenu2()">⋮</div>
+  <div class="menu-box" id="menuBox2">
+    <div onclick="downloadSummary()">Download</div>
+    <div onclick="shareSummary()">Share</div>
+  </div>
+
+  <h2 style="text-align:center">SIMPLIFIED DATA</h2>
+  <div class="summary" id="summaryBox"></div>
+</div>
+
+<script>
+/* ---------------- PAGE CONTROL ---------------- */
+function go(n){
+  document.querySelectorAll(".page").forEach(p=>p.style.display="none");
+  document.getElementById("p"+n).style.display="block";
+}
+
+function next1(){
+  username.classList.remove("error");
+  systemname.classList.remove("error");
+  let ok=true;
+  if(!username.value){username.classList.add("error");ok=false;}
+  if(!systemname.value){systemname.classList.add("error");ok=false;}
+  if(ok) go(2);
+}
+
+/* ---------------- RADAR SETUP ---------------- */
+const canvas = document.getElementById("radar");
+const ctx = canvas.getContext("2d");
+
+const cx = canvas.width/2;
+const cy = canvas.height-20;
+const R  = canvas.height-60;
+
+let sweep = 0;
+let dir = 1;
+let running = false;
+let echoes = [];
+let distances = [];
+
+const DETECT_RANGE = 120;   // cm
+const MAX_ROWS = 300;      // table limit for smooth UI
+
+/* ---------------- GRID ---------------- */
+function drawGrid(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle="#00aa44";
+  ctx.lineWidth=2;
+
+  ctx.beginPath();
+  ctx.arc(cx,cy,R,Math.PI,0);
+  ctx.stroke();
+
+  for(let a=0;a<=180;a+=30){
+    let r=Math.PI-(a*Math.PI/180);
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.lineTo(cx+R*Math.cos(r),cy-R*Math.sin(r));
+    ctx.stroke();
+    ctx.fillStyle="#00aa44";
+    ctx.fillText(a+"°",
+      cx+(R+18)*Math.cos(r)-10,
+      cy-(R+18)*Math.sin(r));
+  }
+}
+
+/* ---------------- RADAR DRAW ---------------- */
+function drawRadar(){
+  if(!running) return;
+
+  drawGrid();
+
+  // Smooth green sweep
+  let sr=Math.PI-(sweep*Math.PI/180);
+  ctx.strokeStyle="#00ff00";
+  ctx.lineWidth=3;
+  ctx.beginPath();
+  ctx.moveTo(cx,cy);
+  ctx.lineTo(cx+R*Math.cos(sr),cy-R*Math.sin(sr));
+  ctx.stroke();
+
+  // Red detection points only
+  for(let i=echoes.length-1;i>=0;i--){
+    const e = echoes[i];
+    ctx.fillStyle=`rgba(255,0,0,${e.a})`;
+    ctx.beginPath();
+    ctx.arc(cx+e.d*Math.cos(e.r),cy-e.d*Math.sin(e.r),4,0,Math.PI*2);
+    ctx.fill();
+    e.a -= 0.03;
+    if(e.a<=0) echoes.splice(i,1);
+  }
+
+  sweep += dir * 1;  // smooth speed
+  if(sweep>=180 || sweep<=0) dir*=-1;
+
+  requestAnimationFrame(drawRadar);
+}
+
+/* ---------------- SERIAL ---------------- */
+async function connect(){
+  try{
+    const port = await navigator.serial.requestPort();
+    await port.open({baudRate:9600});
+
+    title.textContent = systemname.value;
+    running = true;
+    go(3);
+    drawRadar();
+
+    const reader = port.readable
+      .pipeThrough(new TextDecoderStream())
+      .getReader();
+
+    let buffer = "";
+
+    while(true){
+      const {value} = await reader.read();
+      if(!value) continue;
+
+      buffer += value;
+      let lines = buffer.split("\n");
+      buffer = lines.pop();
+
+      for(const line of lines){
+        const parts = line.trim().split(",");
+        if(parts.length!==2) continue;
+
+        const a = Number(parts[0]);
+        const d = Number(parts[1]);
+        if(isNaN(a)||isNaN(d)) continue;
+
+        aVal.textContent = a;
+        dVal.textContent = d;
+        distances.push(d);
+
+        const detected = d>0 && d<=DETECT_RANGE;
+
+        if(detected){
+          echoes.push({
+            r:Math.PI-(a*Math.PI/180),
+            d:(d/200)*R,
+            a:1
+          });
+        }
+
+        tbody.insertAdjacentHTML("afterbegin",`
+          <tr>
+            <td>${username.value}</td>
+            <td>${a}</td>
+            <td>${d}</td>
+            <td>${detected?"YES":"NO"}</td>
+            <td>${new Date().toLocaleTimeString()}</td>
+          </tr>`);
+
+        if(tbody.rows.length>MAX_ROWS){
+          tbody.deleteRow(tbody.rows.length-1);
+        }
+      }
+    }
+  }catch(err){
+    alert("Serial connection failed");
+  }
+}
+
+/* ---------------- MENUS ---------------- */
+function toggleMenu(){menuBox.style.display=menuBox.style.display==="block"?"none":"block"}
+function toggleMenu2(){menuBox2.style.display=menuBox2.style.display==="block"?"none":"block"}
+
+function exportCSV(){
+  let csv="Name,Angle,Distance,Object,Time\n";
+  [...tbody.rows].forEach(r=>{
+    csv+=[...r.cells].map(c=>c.innerText).join(",")+"\n";
+  });
+  let a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([csv]));
+  a.download="radar.csv";
+  a.click();
+}
+function exportPDF(){window.print();}
+function shareData(){navigator.share?.({title:"Radar Data",url:location.href});}
+
+/* ---------------- SIMPLIFIED DATA ---------------- */
+function openSimplified(){
+  if(distances.length===0){
+    summaryBox.innerHTML="No data available";
+  }else{
+    let min=Math.min(...distances);
+    let max=Math.max(...distances);
+    let avg=(distances.reduce((a,b)=>a+b,0)/distances.length).toFixed(2);
+    summaryBox.innerHTML=`
+      <b>Name:</b> ${username.value}<br>
+      <b>Total Readings:</b> ${distances.length}<br>
+      <b>Min Distance:</b> ${min} cm<br>
+      <b>Max Distance:</b> ${max} cm<br>
+      <b>Average Distance:</b> ${avg} cm
+    `;
+  }
+  go(5);
+}
+
+function downloadSummary(){
+  let a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([summaryBox.innerText]));
+  a.download="simplified_data.txt";
+  a.click();
+}
+function shareSummary(){
+  navigator.share?.({title:"Simplified Data",text:summaryBox.innerText});
+}
+</script>
+
+</body>
+</html>
